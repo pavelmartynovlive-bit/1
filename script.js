@@ -1,3 +1,77 @@
+const title = document.querySelector('#about h1')
+const motion = matchMedia('(prefers-reduced-motion: reduce)')
+const previewMotion = new URLSearchParams(location.search).get('motion') === 'preview'
+title.classList.toggle('preview-motion', previewMotion)
+const symbols = [0, 1, 2, 3, 4, 5, 6, 7]
+const lines = title.innerHTML.split('<br>')
+title.setAttribute('aria-label', lines.join(' '))
+const rows = lines.map((text, row) => {
+  const line = document.createElement('span')
+  line.className = 'line'
+  line.setAttribute('aria-hidden', 'true')
+  Array.from(text).forEach((char, i) => {
+    if (!/[а-яё]/i.test(char)) return line.append(char)
+    const letter = document.createElement('span')
+    letter.className = 'letter'
+    const glyph = document.createElement('span')
+    glyph.className = 'glyph'
+    glyph.textContent = char
+    const token = document.createElement('span')
+    token.className = 'token'
+    token.style.setProperty('--angle', i % 2 ? '10deg' : '-10deg')
+    if (!row && i === 11) {
+      const photo = document.createElement('img')
+      photo.src = 'assets/pavel.jpg'
+      photo.alt = ''
+      token.append(photo)
+    } else {
+      const index = symbols[(i + (row ? 6 : 1)) % symbols.length]
+      const icon = document.createElement('i')
+      icon.className = 'mini'
+      icon.style.setProperty('--x', index % 4)
+      icon.style.setProperty('--y', Math.floor(index / 4))
+      token.append(icon)
+    }
+    letter.append(glyph, token)
+    line.append(letter)
+  })
+  return line
+})
+title.replaceChildren(...rows)
+// Two short waves followed by a pause with the full heading visible.
+const waves = [rows[1], rows[0]].map(line => [...line.childNodes].slice(10, 13))
+let timer
+let inView = false
+function syncTitle() {
+  clearTimeout(timer)
+  title.querySelectorAll('.lit').forEach(letter => letter.classList.remove('lit'))
+  if (!inView || document.hidden || (motion.matches && !previewMotion)) return
+
+  let wave = 0
+  let step = 0
+  function tick() {
+    const letters = waves[wave]
+    if (step < letters.length) letters[step].classList.add('lit')
+    else letters[step - letters.length].classList.remove('lit')
+    step++
+    let delay = 125
+    if (step === letters.length) delay = 290
+    if (step === letters.length * 2) {
+      step = 0
+      wave = (wave + 1) % waves.length
+      delay = wave ? 410 : 2110
+    }
+    timer = setTimeout(tick, delay)
+  }
+  timer = setTimeout(tick, 1250)
+}
+new IntersectionObserver(([entry]) => {
+  inView = entry.isIntersecting
+  syncTitle()
+}).observe(title)
+document.addEventListener('visibilitychange', syncTitle)
+motion.addEventListener('change', syncTitle)
+
 const prints = document.querySelectorAll('.print')
 function revealPrint(selected) {
   for (const print of prints) {
@@ -35,7 +109,7 @@ const topics = document.querySelectorAll('.topics button')
 for (const topic of topics) {
   topic.onclick = () => {
     for (const item of topics) item.setAttribute('aria-pressed', item === topic)
-    document.querySelector('.example span').textContent = topic.textContent.split(' ')[0]
+    document.querySelector('.example span').replaceChildren(topic.querySelector('.mini').cloneNode(true))
     document.querySelector('.example p').textContent = topic.dataset.text
   }
 }
@@ -92,12 +166,12 @@ cards.forEach((card, i) => {
   const [name, ...details] = author.textContent.split(', ')
   author.remove()
   const full = card.innerHTML
-  const text = [...card.children].map(p => p.innerText).join(' ')
+  const text = [...card.children].map(p => p.innerHTML).join(' ')
   card.style.setProperty('--color', colors[i % colors.length])
   card.innerHTML = '<h3></h3><small></small><div class="quote"></div><button>Читать целиком ↗</button>'
   card.querySelector('h3').textContent = name
   card.querySelector('small').textContent = details.join(' · ')
-  card.querySelector('.quote').textContent = text
+  card.querySelector('.quote').innerHTML = text
   card.onclick = event => {
     if (i !== wrap(current)) {
       const delta = wrap(i - current + cards.length / 2) - cards.length / 2
